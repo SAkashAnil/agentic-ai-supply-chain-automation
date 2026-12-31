@@ -1,0 +1,235 @@
+{
+  "name": "ONGC supply chain risk review",
+  "active": false,
+  "nodes": [
+    {
+      "id": "manual-review",
+      "name": "Manual review",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "daily-review",
+      "name": "Daily review",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        150
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "interactive-review",
+      "name": "Interactive review",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "scm-review-demo",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "eb758083-96c9-46b8-a94d-a8fdcaf929ee"
+    },
+    {
+      "id": "prepare-objective",
+      "name": "Prepare objective",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        150
+      ],
+      "parameters": {
+        "jsCode": "const input = $json.body ?? $json;\nconst interactive = $json.body !== undefined;\nreturn [{json:{question:input.question ?? 'Perform a complete supply chain risk review and recommend actions.', location:input.location ?? 'All', notify:interactive ? input.notify === true : true}}];"
+      }
+    },
+    {
+      "id": "investigate-with-langgraph",
+      "name": "Investigate with LangGraph",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        490,
+        150
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/review",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "verified-critical-alert",
+      "name": "Verified critical alert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        150
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "test-critical",
+              "leftValue": "={{ $json.notify === true && $json.critical === true && $json.verification.count > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "send-approved-email",
+      "name": "Send approved email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        990,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/alert",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({run_id:$json.run_id}) }}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "review-output",
+      "name": "Review output",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        990,
+        290
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Manual review": {
+      "main": [
+        [
+          {
+            "node": "Prepare objective",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily review": {
+      "main": [
+        [
+          {
+            "node": "Prepare objective",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interactive review": {
+      "main": [
+        [
+          {
+            "node": "Prepare objective",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare objective": {
+      "main": [
+        [
+          {
+            "node": "Investigate with LangGraph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Investigate with LangGraph": {
+      "main": [
+        [
+          {
+            "node": "Verified critical alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verified critical alert": {
+      "main": [
+        [
+          {
+            "node": "Send approved email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Review output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  }
+}
